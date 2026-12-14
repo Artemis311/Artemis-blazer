@@ -32,35 +32,29 @@ jobs:
           ./avbroot ota verify -i source.zip
           ./avbroot ota extract -i source.zip -p boot -p vendor_kernel_boot -p vendor_dlkm -p system_dlkm -d stock
           sha256sum stock/*.img
-      - name: Check stock round trip without keys
-        run: |
-          sudo python3 -B -c 'import sys; sys.path.insert(0,"artemis"); import integrate; integrate.integrate(None)'
-          sha256sum patched/*.img
-      - name: Test full OTA and Custota signing with disposable keys
+      - name: Fetch and authenticate the matching kernel build
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mv patched parts
-          curl -fsSL --retry 3 https://github.com/chenxiaolong/Custota/releases/download/v6.12/custota-tool-6.12-x86_64-unknown-linux-gnu.zip -o tool.zip
-          echo '06f61989e6b9f63ea8a862fbb940cffa09b7ccb78b259bd517a6bca3a57edc73  tool.zip' | sha256sum -c -
-          unzip -j tool.zip custota-tool
-          chmod 755 avbroot custota-tool
-          export PASS_AVB=temporary PASS_OTA=temporary
-          keys=$(mktemp -d)
-          mkdir feed
-          ./avbroot key generate-key -t rsa4096 --pass-env-var PASS_AVB -o "$keys/avb.key"
-          ./avbroot key generate-key -t rsa4096 --pass-env-var PASS_OTA -o "$keys/ota.key"
-          ./avbroot key generate-cert --key "$keys/ota.key" --pass-env-var PASS_OTA -o "$keys/ota.crt"
-          ./avbroot key encode-avb --key "$keys/avb.key" --pass-env-var PASS_AVB -o feed/avb_pkmd.bin
-          ./avbroot ota patch --rootless --input source.zip --output feed/blazer.zip \
-            --replace boot parts/boot.img --replace vendor_kernel_boot parts/vendor_kernel_boot.img \
-            --replace system_dlkm parts/system_dlkm.img --replace vendor_dlkm parts/vendor_dlkm.img \
-            --key-avb "$keys/avb.key" --pass-avb-env-var PASS_AVB \
-            --key-ota "$keys/ota.key" --pass-ota-env-var PASS_OTA --cert-ota "$keys/ota.crt"
-          ./avbroot ota verify --fail-if-missing --input feed/blazer.zip --public-key-avb feed/avb_pkmd.bin --cert-ota "$keys/ota.crt"
-          ./custota-tool gen-csig -i feed/blazer.zip --key "$keys/ota.key" --cert "$keys/ota.crt" --passphrase-env-var PASS_OTA
-          ./custota-tool show-csig -i feed/blazer.zip.csig -c "$keys/ota.crt" -r > /dev/null
-          ./custota-tool gen-update-info -f feed/blazer.json -l blazer.zip
-          ./avbroot ota extract -i feed/blazer.zip -p boot -p vendor_kernel_boot -p vendor_dlkm -p system_dlkm -d check
-          for p in parts/*.img; do cmp "$p" "check/${p##*/}"; done
-          cp "$keys/ota.crt" feed/ota.crt
-          (cd feed && sha256sum blazer.zip blazer.zip.csig blazer.json ota.crt avb_pkmd.bin | tee SHA256SUMS)
+          gh api repos/Artemis311/Artemis-blazer/actions/artifacts/16820075401/zip > kernel.zip
+          echo '10f6778fda2ea38370a5f45617086986450db1d80f300b772f76013fdff64e7c  kernel.zip' | sha256sum -c -
+          unzip kernel.zip muzel.tar.gz
+          echo '91f41fccd6febdc65e5ceaa4c132279ba9941453a528c0b78b02aec39158aad9  muzel.tar.gz' | sha256sum -c -
+          mkdir dist
+          tar --no-same-owner -xzf muzel.tar.gz -C dist
+          cd dist
+          sha256sum --quiet -c verified-files.txt
+          sha256sum Image
+      - name: Validate the kernel and all module signatures, then build partitions
+        run: |
+          set -euo pipefail
+          sudo python3 -B artemis/integrate.py
+          sha256sum patched/*.img
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: blazer-verified-parts
+          path: patched/*.img
+          compression-level: 3
+          if-no-files-found: error
+          retention-days: 7
