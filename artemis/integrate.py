@@ -109,6 +109,10 @@ def boot_part(raw, part, get):
 
 def filesystem(raw, count, get):
     run('e2fsck', '-fn', raw)
+    # Android sets the read-only shared_blocks feature even if no blocks overlap.
+    result = sp.run(['e2fsck', '-fy', '-E', 'unshare_blocks', raw])
+    require(result.returncode in (0, 1), 'Cannot unshare ext4 blocks safely')
+    run('e2fsck', '-fn', raw)
     mount = Path('fs').resolve()
     mount.mkdir()
     run('mount', '-o', 'loop,nodev,nosuid,noexec,noatime', raw, mount)
