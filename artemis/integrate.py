@@ -129,7 +129,8 @@ def filesystem(raw, count, get):
             require(file.is_file() and not file.is_symlink() and file.stat().st_nlink == 1, file)
             data = get(file.name, file.read_bytes()) if get else file.read_bytes()
             st = file.stat()
-            updates.append(((len(data)+4095)//4096 - st.st_blocks//8, file, data, st))
+            blocks = sum(bool(data[i:i+4096].strip(b'\0')) for i in range(0, len(data), 4096))
+            updates.append((blocks - st.st_blocks//8, file, data, st))
         free = os.statvfs(mount).f_bfree
         print('Free blocks and delta:', free, sum(x[0] for x in updates), flush=True)
         require(sum(x[0] for x in updates) <= free, 'Not enough free blocks')
@@ -137,8 +138,13 @@ def filesystem(raw, count, get):
             attrs = {key: os.getxattr(file, key) for key in os.listxattr(file)}
             require('security.ima' not in attrs, file)
             with file.open('r+b') as out:
-                out.write(data)
-                out.truncate()
+                out.truncate(0)
+                for i in range(0, len(data), 4096):
+                    block = data[i:i+4096]
+                    if block.strip(b'\0'):
+                        out.seek(i)
+                        out.write(block)
+                out.truncate(len(data))
                 os.fsync(out.fileno())
             os.utime(file, ns=(st.st_atime_ns, st.st_mtime_ns))
             require(file.read_bytes() == data and file.stat().st_mode == st.st_mode, file)
