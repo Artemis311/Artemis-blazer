@@ -1,9 +1,28 @@
 # Artemis Blazer
 
-**Entwicklungsstand für das Pixel 10 Pro (blazer).** Der Kernel-Quellpatch ist getestet.
+**Entwicklungsstand für das Pixel 10 Pro (blazer).** Der Kernel wurde auf GitHub kompiliert.
 Es gibt noch kein signiertes, auf einem Gerät getestetes Installationspaket.
 Die ursprünglichen Anleitungen von mgiganto stehen in UPSTREAM.md und BUILD.md.
 Die dort genannten fremden Update-URLs sind keine Artemis-Feeds.
+
+## Prüfergebnis für 2026120600
+
+Der [Quelltest](https://github.com/Artemis311/Artemis-blazer/actions/runs/49373029279)
+und der [Kleaf-Build](https://github.com/Artemis311/Artemis-blazer/actions/runs/49373350274)
+waren erfolgreich. Der Build lief auf Commit `07dceae5c7cc66107a1c8aac765691f864f38444`.
+Er prüfte die Kennung `v3.0.0-artemis-always` (35157), den Paketnamen und den
+Zertifikatsfingerabdruck von SukiSU Nova im Image. Die Liste enthält das Image und
+406 Kernelmodule. Der Job speichert nur die Prüfsummen für sieben Tage.
+
+SHA-256 des Kernel-Images aus diesem Lauf
+
+```text
+7b720502a3c054fcebb44e9bb406e4be6b4fc5c33e3d2f1bdc54aaeb00b724e5
+```
+
+Der Lauf enthält keinen Gerätetest. Das Aktivieren von Root ohne Lauter-Taste
+muss noch bei einem echten Neustart geprüft werden. Für die spätere OS-Integration
+ist ein neuer Build mit gesicherten, zusammengehörigen Kernel- und Moduldateien nötig.
 
 ## Startmodus
 
