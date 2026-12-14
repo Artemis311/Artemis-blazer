@@ -1,0 +1,5 @@
+artemis/*.sh text eol=lf
+artemis/*.diff -text
+artemis/*.py text eol=lf
+*.yml text eol=lf
+artemis/*.diff whitespace=-blank-at-eol,-space-before-tab

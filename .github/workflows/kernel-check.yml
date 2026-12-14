@@ -1,0 +1,23 @@
+name: Blazer kernel source checks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'artemis/**'
+      - '.github/workflows/kernel-check.yml'
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          bash -n artemis/build-kernel.sh
+          python3 -B artemis/test_overlay.py
+          python3 -B artemis/prepare.py --mode always --output "$RUNNER_TEMP/always.patch"
+          python3 -B artemis/prepare.py --mode on-demand --output "$RUNNER_TEMP/on-demand.patch"

@@ -1,92 +1,70 @@
-# msg-GrapheneOS
+# Artemis Blazer
 
-Custom GrapheneOS builds featuring **custota** integration for seamless OTA updates. 
+**Entwicklungsstand für das Pixel 10 Pro (blazer).** Der Kernel-Quellpatch ist getestet.
+Es gibt noch kein signiertes, auf einem Gerät getestetes Installationspaket.
+Die ursprünglichen Anleitungen von mgiganto stehen in UPSTREAM.md und BUILD.md.
+Die dort genannten fremden Update-URLs sind keine Artemis-Feeds.
 
-### 🌐 Official Website: [https://mgiganto.github.io/msg-GrapheneOS/](https://mgiganto.github.io/msg-GrapheneOS/)
+## Startmodus
 
-These builds allow you to switch between different variants without requiring a data wipe. Refer to the website for variant URLs, step-by-step guides, and detailed information about experimental features.
+Die Build-Variante `always` aktiviert KernelSU beim Start ohne Tastendruck.
+Apps brauchen weiterhin eine Freigabe im Manager. Ein Neustart ohne Lauter-Taste
+bietet damit keinen rootfreien Betrieb mehr. Für `on-demand` bleibt das bisherige
+Verhalten erhalten. Ein Wechsel erfolgt über eine eigene vollständige, neuere
+Systemversion mit passenden Signaturen. Custota schaltet keine Kerneloption zur
+Laufzeit um.
 
------
+## Quellen prüfen
 
-## Available Variants
+- [msg-GrapheneOS](https://github.com/mgiganto/msg-GrapheneOS/tree/15331273f25c186e5f7fef12af10f680c253eca8)
+- [Kernel-Patch für 2026120600](https://github.com/mgiganto/grapheneos_kernel_patch/tree/6799b2022a1086a6d45cdf06ca073018ef03157a)
+- [GrapheneOS Build](https://grapheneos.org/build#kernel-compilation)
 
-| Variant | Description | Custota Update URL |
-| :--- | :--- | :--- |
-| **Clean** | A "vanilla" experience that mimics the official GrapheneOS release, with the only addition being `custota` support. | `https://mgiganto.github.io/msg-GrapheneOS/user-clean/` |
-| **Custom** | Includes experimental enhancements, such as **Apps Isolation (Work In Progress)** which prevents apps from seeing other installed applications. **To activate it, go to the App Info of the desired application.** | `https://mgiganto.github.io/msg-GrapheneOS/user-custom/` |
-| **Rooted** | Includes **KernelSU (SukiSU)** + **SUSFS** and custom changes. Features a unique "on-demand" root mechanism. Required for full system backups. | `https://mgiganto.github.io/msg-GrapheneOS/user-rooted/` |
+`python3 -B artemis/test_overlay.py` prüft die Quellprüfsumme, verwirft ungültige
+Modi und wendet beide Varianten in temporären Git-Indizes auf die originalen
+Kconfig- und Makefile-Dateien an. Nur die Startvariable und die Build-Kennung
+unterscheiden sich. Die Versionsbestimmung im Kbuild läuft ohne externe API.
+Die bestehende Prüfung der Manager-Signatur bleibt erhalten.
 
------
+## Linux-Build
 
-## Apps Scopes V1.7.2
+Für einen vorbereiteten Linux-Buildrechner mit Git, Python 3, Android repo und
+den GrapheneOS-Buildabhängigkeiten wird das Skript aus dem Projektstamm gestartet.
 
-Allows you to prevent apps from seeing and comunicate with other installed apps.
-You will be able to see the list of applications that the installed application is able to see by default and restrict it. It will block the visibility, and IPC comunications.
-It can be used also to restrict Shizuku or the shell/adb and other system apps, so even shizuku dependant apps won't be able to see or have a free access to everything.
-To activate it, go to the App Info of the desired application.
+```bash
+bash artemis/build-kernel.sh always /var/tmp/artemis-blazer-always
+```
 
------
+Der zweite Parameter muss ein neuer Pfad sein. Das Skript bezieht den Kernel-Tag
+2026120600, kontrolliert die Revisionen und startet den Kleaf-Build für muzel.
+Die Ausgabe ist ein Kernel mit Modulen. Integration in den OS-Build, Apps Scopes,
+Custota, die vollständige Paketierung sowie der Gerätetest sind noch offen.
+Die Kernel-Konfiguration verlangt signierte Module. Keinesfalls nur das Boot-Image
+des vorhandenen Systems austauschen. Der Versionsstand ist fest gepinnt und
+muss vor einer Veröffentlichung gegen aktuelle Sicherheitsupdates geprüft werden.
 
-## On-Demand Root (Rooted Variant)
+## Signierung und Custota
 
-The Rooted variant is designed with a "security-first" approach. Root functionality is not active by default; it must be explicitly triggered during the boot process.
+Der manuelle [Signierworkflow](https://github.com/Artemis311/ota/actions/workflows/artemis-blazer-sign.yml)
+liegt im bestehenden Projekt. Eine Referenzkopie steht unter artemis/sign-blazer.yml.
+Kein Schlüssel wird in diesen Fork übernommen. Der Workflow ist auf Artemis311
+und main beschränkt. Eingaben sind der Release-Tag in Artemis311/Artemis-blazer
+und die unabhängig ermittelte SHA-256-Prüfsumme der geprüften vollständigen
+blazer-full.zip. Das Paket muss bereits die richtige Kernelvariante, die zugehörigen
+Module und Custota enthalten. Die Prüfung der Signatur eines Eingabepakets
+ersetzt keine Prüfung seiner Herkunft. Die Option --rootless von avbroot überspringt
+zusätzliche Root-Patches beim Neusignieren des bereits gebauten Systems.
 
-### How to Activate Root
+Erst nach erfolgreicher AVB- und OTA-Prüfung erzeugt der Workflow ein zeitlich
+befristetes Artefakt mit blazer.zip, blazer.zip.csig, blazer.json, öffentlichem
+Schlüssel, Zertifikat und Prüfsummen. Das Artefakt ist kein aktiver Update-Server.
+Ein stabiler HTTPS-Speicherort ist für den Livebetrieb erforderlich. Dort müssen
+die drei Feed-Dateien zusammen liegen. Die JSON-Datei wird zuletzt aktualisiert.
+Für künftige Updates sind neue Build-Fingerabdrücke und höhere Versionsstände nötig.
 
-1.  Reboot the device.
-2.  When the **GrapheneOS logo** appears (in some models is just little before), press **Volume Up**.
-3.  If the button is not pressed, the kernel will boot without exposing any root functionality.
-4.  If root is not enabled, try rebooting again and when the Google logo appears keep pressing Volume Up at a ratio of 1 press each second until it boots.
-    Only one time press is needed but the window time depends on kernel initialization, so it varies slightly on each model, you will need to practice/learn on your model.
-       Akita on Android 16, around 3rd second after Google logo until 2s after GrapheneOS logo.
-       Mustang or tegu on Android 16/17 it needs to be pressed earlier, before GrapheneOS logo appears.
-
-### Why On-Demand?
-
-  * **Security:** Prevents persistent root access from being exploited by background processes when not needed.
-  * **Stealth:** If the phone reboots automatically, it returns to a non-rooted state.
-  * **Maintenance:** Easily enable root only when you need to perform specific tasks, such as full backups (e.g., using **NeoBackup**) or system-level configurations.
-
-### Managing Permissions
-
-To manage root access, you must boot with root enabled and install the **[SukiSU Manager APK](https://github.com/SukiSU-Ultra/SukiSU-Ultra)**.
-
-  * **Granular Control:** KernelSU allows you to grant only the specific capabilities an app requires (e.g., granting Network Admin to a firewall without granting full file system access).
-  * **Minimal Footprint:** The manager app is only required to configure profiles. Once permissions are granted, you can uninstall the manager; the kernel will remember the settings.
-
-#### NeoBackup SukiSU Configuration
-
-For full system backups via **NeoBackup**, the following SukiSU profile configuration is required:
-
-- **App profile:** `Custom`
-- **Capabilities:** `DAC_OVERRIDE`, `SYS_ADMIN`, `SYS_CHROOT`, `SYS_PTRACE`. To restore some extra permissions:
-- **SELinux context:** `u:r:su:s0`
-
------
-
-## Installation & Updates
-
-These builds utilize **custota** for OTA (Over-The-Air) installations.
-
-  * **Switching Variants:** You can move between Clean, Custom, and Rooted variants freely. **No data wipe is required** when switching between these specific builds.
-  * **OTA Update Policy:** Incremental OTAs are provided for updates from the previous version. Full OTA updates are available for any other version.
-  * **Kernel Modules:** For manual flashing of `dlkm` files, ensure you utilize `fastboot` mode.
-
-### How to Switch Variants (Detailed)
-
-To switch between variants without losing data, follow these steps in **Custota**:
-
-1.  **Enable Debug Mode:** Open Custota settings and **long-press the version number** until debug options are unlocked.
-2.  **Activate Reinstall:** Locate and enable the **"Reinstall"** toggle.
-3.  **Update URL & Check:** Paste the desired variant's Update URL and tap **"Check for Updates"**.
-4.  **Finish:** Once the switch is complete, **deactivate the "Reinstall" option** to prevent unnecessary reinstallations of the same variant.
-
------
-
-### Credits & Resources
-
-  * [GrapheneOS](https://grapheneos.org/)
-  * [custota](https://github.com/chenxiaolong/Custota)
-  * [SukiSU-Ultra](https://github.com/SukiSU-Ultra/SukiSU-Ultra)
-  * [SUSFS](https://gitlab.com/simonpunk/susfs4ksu)
-
+**Erstwechsel** Das Pixel verwendet den öffentlichen AVB-Schlüssel von mgiganto
+(3584926a…acdf65d2). Der Workflow verlangt den Schlüssel aus Artemis311/ota
+(3e7e6a64…0d8cd01e). Ein normaler Wechsel über Custota scheidet damit aus.
+Vor dem Entsperren sind ein geprüftes Backup, ein vollständiger Installationssatz
+und eine erneute Freigabe der Datenlöschung nötig. Erst nach der Migration darf
+der neue Updatekanal aktiviert werden.
