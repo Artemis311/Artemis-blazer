@@ -90,3 +90,18 @@ jobs:
           path: ${{ runner.temp }}/verified-files.txt
           if-no-files-found: error
           retention-days: 7
+
+      - name: Save matching kernel and module set for integration
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pixel/out/muzel/dist"
+          sha256sum --quiet -c "$RUNNER_TEMP/verified-files.txt"
+          tar -czf "$RUNNER_TEMP/muzel.tar.gz" Image *.ko -C "$RUNNER_TEMP" verified-files.txt
+          sha256sum "$RUNNER_TEMP/muzel.tar.gz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: muzel-blazer-kernel
+          path: ${{ runner.temp }}/muzel.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
