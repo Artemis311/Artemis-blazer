@@ -16,10 +16,9 @@ def verify(image):
     missing = required.difference(lines)
     if missing:
         raise ValueError(f'Unexpected TCP defaults: missing {sorted(missing)}')
-    # BBRv3 registers its per-packet loss callback as a BTF kfunc.
-    if b'bbr_skb_marked_lost' not in image:
-        raise ValueError('Missing BBRv3 loss callback in Image')
-    print('BBRv3 callback present in Image')
+    if b'bbr_main' not in image or b'bbr_skb_marked_lost' in image:
+        raise ValueError('Unexpected BBR implementation in Image')
+    print('BBRv1 selected as the TCP default')
     print(*sorted(required), sep='\n')
 
 

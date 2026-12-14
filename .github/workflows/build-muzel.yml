@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/build-muzel.yml'
-      - 'artemis/bbr3.diff'
+      - 'artemis/configure_tcp.py'
       - 'artemis/check_tcp.py'
 permissions:
   contents: read
@@ -57,13 +57,11 @@ jobs:
           git apply --check --whitespace=nowarn "$RUNNER_TEMP/kernel.patch"
           git apply --whitespace=nowarn "$RUNNER_TEMP/kernel.patch"
           grep -F 'bool ksu_enabled __read_mostly = true;' drivers/artemis/kernel/runtime/ksud_integration.c
-      - name: Apply BBRv3 to the pinned GrapheneOS 6.18 tree
+      - name: Select stock BBRv1 as the TCP default
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/pixel/common"
-          git apply --check "$GITHUB_WORKSPACE/artemis/bbr3.diff"
-          git apply "$GITHUB_WORKSPACE/artemis/bbr3.diff"
-          grep -Eq '^#define BBR_VERSION[[:space:]]+3$' net/ipv4/tcp_bbr.c
+          python3 "$GITHUB_WORKSPACE/artemis/configure_tcp.py" .
           git diff --check
       - name: Compile muzel and matching modules with Kleaf
         run: |

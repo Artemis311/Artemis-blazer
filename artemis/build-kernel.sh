@@ -16,9 +16,7 @@ test "$(git rev-parse HEAD)" = 9265ebbf5fdcd9391d0775f6930ce4efbcd7b976
 test "$(git -C common rev-parse HEAD)" = 2938dcca8d10a2af70d0739f83412a202ffdaabb
 git -C common apply --check --whitespace=nowarn "$PWD/../kernel.patch"
 git -C common apply --whitespace=nowarn "$PWD/../kernel.patch"
-git -C common apply --check "$here/bbr3.diff"
-git -C common apply "$here/bbr3.diff"
-grep -Eq '^#define BBR_VERSION[[:space:]]+3$' common/net/ipv4/tcp_bbr.c
+python3 "$here/configure_tcp.py" common
 ./build_muzel.sh --jobs=4
 dist=out/muzel/dist
 test -s "$dist/Image"
