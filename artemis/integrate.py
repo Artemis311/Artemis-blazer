@@ -120,7 +120,7 @@ def filesystem(raw, count, get):
     run('dumpe2fs', '-h', raw)
     mount = Path('fs').resolve()
     mount.mkdir()
-    run('mount', '-t', 'ext4', '-o', 'loop,nodev,nosuid,noexec,noatime', raw, mount)
+    run('mount', '-t', 'ext4', '-o', 'loop,nodev,nosuid,noexec,noatime,nodelalloc', raw, mount)
     try:
         paths = list((mount/'lib/modules').glob('*.ko'))
         require(len(paths) == count, 'Unexpected module count')
@@ -134,11 +134,21 @@ def filesystem(raw, count, get):
         free = os.statvfs(mount).f_bfree
         print('Free blocks and delta:', free, sum(x[0] for x in updates), flush=True)
         require(sum(x[0] for x in updates) <= free, 'Not enough free blocks')
-        for _, file, data, st in sorted(updates):
+        # ext4 reserves an additional pool for delayed allocation on mount.
+        # Limit the adjustment to our private temporary loop device.
+        dev = run('findmnt', '-n', '-o', 'SOURCE', '--target', mount,
+                  stdout=sp.PIPE, text=True).stdout.strip()
+        require(re.fullmatch(r'/dev/loop\d+', dev), dev)
+        reserve = Path('/sys/fs/ext4')/Path(dev).name/'reserved_clusters'
+        print('Temporary loop reserve:', reserve.read_text().strip(), flush=True)
+        reserve.write_text('0\n')
+        for _, file, data, st in updates:
+            os.truncate(file, 0)
+        os.sync()
+        for _, file, data, st in sorted(updates, key=lambda x: -len(x[2])):
             attrs = {key: os.getxattr(file, key) for key in os.listxattr(file)}
             require('security.ima' not in attrs, file)
             with file.open('r+b') as out:
-                out.truncate(0)
                 for i in range(0, len(data), 4096):
                     block = data[i:i+4096]
                     if block.strip(b'\0'):
