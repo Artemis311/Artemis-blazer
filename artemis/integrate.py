@@ -113,9 +113,14 @@ def filesystem(raw, count, get):
     result = sp.run(['e2fsck', '-fy', '-E', 'unshare_blocks', raw])
     require(result.returncode in (0, 1), 'Cannot unshare ext4 blocks safely')
     run('e2fsck', '-fn', raw)
+    # e2fsck can leave the marker set when no blocks needed unsharing.
+    # A read-only second fsck without the marker must rule out overlaps.
+    run('debugfs', '-w', '-R', 'feature ^shared_blocks', raw)
+    run('e2fsck', '-fn', raw)
+    run('dumpe2fs', '-h', raw)
     mount = Path('fs').resolve()
     mount.mkdir()
-    run('mount', '-o', 'loop,nodev,nosuid,noexec,noatime', raw, mount)
+    run('mount', '-t', 'ext4', '-o', 'loop,nodev,nosuid,noexec,noatime', raw, mount)
     try:
         paths = list((mount/'lib/modules').glob('*.ko'))
         require(len(paths) == count, 'Unexpected module count')
@@ -140,6 +145,8 @@ def filesystem(raw, count, get):
             require(attrs == {key: os.getxattr(file, key) for key in os.listxattr(file)}, file)
     finally:
         run('umount', mount)
+    run('e2fsck', '-fn', raw)
+    run('debugfs', '-w', '-R', 'feature shared_blocks', raw)
     run('e2fsck', '-fn', raw)
     raw.rename('new.raw')
 
