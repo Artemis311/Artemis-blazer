@@ -1,0 +1,84 @@
+name: Build Pixel 10 Pro kernel
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-muzel.yml'
+permissions:
+  contents: read
+concurrency:
+  group: muzel-compile
+  cancel-in-progress: false
+jobs:
+  compile:
+    if: github.repository == 'Artemis311/Artemis-blazer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      GIT_TERMINAL_PROMPT: '0'
+      REPO_NO_INTERACTIVE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare disposable GitHub runner
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          df -h /
+          sudo rm -rf -- /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends repo flex bison libelf-dev libssl-dev rsync bc lz4 zstd libncurses-dev
+          git config --global user.name 'Kernel build'
+          git config --global user.email 'build@localhost'
+          git config --global http.version HTTP/1.1
+          df -h /
+      - name: Check pinned overlay and Pixel tree
+        run: |
+          set -euo pipefail
+          python3 artemis/prepare.py --mode always --output "$RUNNER_TEMP/kernel.patch"
+          git clone --branch 2026120600 --depth=1 https://github.com/GrapheneOS/kernel_pixel.git "$RUNNER_TEMP/pixel"
+          cd "$RUNNER_TEMP/pixel"
+          test "$(git rev-parse HEAD)" = 9265ebbf5fdcd9391d0775f6930ce4efbcd7b976
+      - name: Sync kernel dependencies only
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pixel"
+          repo init --standalone-manifest -u "file://$PWD/aosp_manifest.xml" --groups=dependencies --depth=1 --no-clone-bundle
+          repo sync --current-branch --no-tags --no-clone-bundle -j4 --retry-fetches=3
+          test "$(git -C common rev-parse HEAD)" = 2938dcca8d10a2af70d0739f83412a202ffdaabb
+          df -h /
+      - name: Apply always-on boot profile
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pixel/common"
+          git apply --check --whitespace=nowarn "$RUNNER_TEMP/kernel.patch"
+          git apply --whitespace=nowarn "$RUNNER_TEMP/kernel.patch"
+          grep -F 'bool ksu_enabled __read_mostly = true;' drivers/artemis/kernel/runtime/ksud_integration.c
+      - name: Compile muzel and matching modules with Kleaf
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pixel"
+          ./build_muzel.sh --jobs=4
+      - name: Check kernel identity, manager and module set
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pixel/out/muzel/dist"
+          test -s Image
+          grep -aFq 'v3.0.0-artemis-always' Image
+          grep -aFq 'com.sukisu.nova' Image
+          grep -aFq '947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef' Image
+          test -n "$(find . -maxdepth 1 -name '*.ko' -print -quit)"
+          sha256sum Image *.ko > "$RUNNER_TEMP/verified-files.txt"
+          head -1 "$RUNNER_TEMP/verified-files.txt"
+          wc -l "$RUNNER_TEMP/verified-files.txt"
+      - name: Record disk usage
+        if: always()
+        run: df -h /
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: muzel-build-checksums
+          path: ${{ runner.temp }}/verified-files.txt
+          if-no-files-found: error
+          retention-days: 7
