@@ -1,0 +1,38 @@
+name: Check blazer partition integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/integrate-muzel.yml'
+      - 'artemis/integrate.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integrate:
+    if: github.repository == 'Artemis311/Artemis-blazer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate source release and extract partitions
+        run: |
+          set -euo pipefail
+          command -v lz4 || (sudo apt-get update -qq && sudo apt-get install -y lz4)
+          curl -fsSL --retry 3 https://github.com/chenxiaolong/avbroot/releases/download/v3.34.1/avbroot-3.34.1-x86_64-unknown-linux-gnu.zip -o avb.zip
+          echo 'b1740ebf92d503cf2e81ca443afa4b615fb97ec365e170b71791ed72d9e559f8  avb.zip' | sha256sum -c -
+          unzip -j avb.zip avbroot
+          chmod 755 avbroot
+          curl -fsSL --retry 3 https://github.com/mgiganto/msg-GrapheneOS/releases/download/2026120600/blazer-ota_update-2026120600-user-rooted.zip -o source.zip
+          echo '63f08ba4ec8ae6be3845aa6be866adf3d565b0499dabb2968f3876077018d809  source.zip' | sha256sum -c -
+          unzip -p source.zip META-INF/com/android/metadata
+          ./avbroot ota verify -i source.zip
+          ./avbroot ota extract -i source.zip -p boot -p vendor_kernel_boot -p vendor_dlkm -p system_dlkm -d stock
+          sha256sum stock/*.img
+      - name: Check stock round trip without keys
+        run: |
+          sudo python3 -B -c 'import sys; sys.path.insert(0,"artemis"); import integrate; integrate.integrate(None)'
+          sha256sum patched/*.img
