@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/build-muzel.yml'
+      - 'artemis/bbr3.diff'
+      - 'artemis/check_tcp.py'
 permissions:
   contents: read
 concurrency:
@@ -27,7 +29,6 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           df -h /
-          sudo rm -rf -- /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends repo flex bison libelf-dev libssl-dev rsync bc lz4 zstd libncurses-dev
           git config --global user.name 'Kernel build'
@@ -56,6 +57,14 @@ jobs:
           git apply --check --whitespace=nowarn "$RUNNER_TEMP/kernel.patch"
           git apply --whitespace=nowarn "$RUNNER_TEMP/kernel.patch"
           grep -F 'bool ksu_enabled __read_mostly = true;' drivers/artemis/kernel/runtime/ksud_integration.c
+      - name: Apply BBRv3 to the pinned GrapheneOS 6.18 tree
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pixel/common"
+          git apply --check "$GITHUB_WORKSPACE/artemis/bbr3.diff"
+          git apply "$GITHUB_WORKSPACE/artemis/bbr3.diff"
+          grep -Eq '^#define BBR_VERSION[[:space:]]+3$' net/ipv4/tcp_bbr.c
+          git diff --check
       - name: Compile muzel and matching modules with Kleaf
         run: |
           set -euo pipefail
@@ -66,6 +75,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/pixel/out/muzel/dist"
           test -s Image
+          python3 "$GITHUB_WORKSPACE/artemis/check_tcp.py" Image
           grep -aFq 'v3.0.0-artemis-always' Image
           grep -aFq 'com.sukisu.nova' Image
           grep -aFq '947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef' Image
